@@ -77,7 +77,7 @@ ${fps ? (1000 / fps).toFixed(1) : "0"} ms`;
 </script>
 <script src="wasm-startup.js?v=1"></script>
 <script id="unityport-runtime-options">Module.uewHostOptions={"foldroom":32,"targetfps":60,"renderheight":1080,"quietlogs":1,"resumefocus":1,"framepacing":1};(() => {
-  const sizes={performance:720,balanced:720,sharp:1080,high:1440,ultra:2160};
+  const sizes={performance:720,balanced:720,smooth:900,sharp:1080,high:1440,ultra:2160};
   const choice=new URLSearchParams(location.search).get('quality');
   const h=sizes[choice] || Module.uewHostOptions.renderheight;
   const w=Math.round(h*16/9/2)*2;
@@ -110,6 +110,6 @@ ${fps ? (1000 / fps).toFixed(1) : "0"} ms`;
   addEventListener('pageshow',restore);
 })();</script>
 <script id="unityport-graphics-preset">Module.uewJsonPresets={"Users/Player/AppData/LocalLow/Eternity/Leaf it Alone/settings.json":{"revision":"leaf-sharp-fast-v1","values":{"version":1,"video":{"resolution":{"width":1920,"height":1080},"textureResolution":1,"shadowResolution":1,"maxFramerate":60,"vsync":false,"renderScale":1.0}}}};</script>
-<script src="game.js?v=unified-start-1"></script>
+<script src="game.js?v=unified-start-2"></script>
 </body>
 </html>

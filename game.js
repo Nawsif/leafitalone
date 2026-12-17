@@ -7251,22 +7251,36 @@ function _uewg_draw(p) {
       g.skip.nopipe++;
       return;
     }
-    // state already set in this pass is not set again
+    // All state must reset on a new render pass, but its scratch buffers can be reused.
     let st = g.pst;
     if (!st || st.pass !== pass) {
-      st = g.pst = {
-        pass,
-        pipe: -1,
-        bg: new Int32Array(4).fill(-1),
-        off: new Uint32Array(32),
-        nd: new Int32Array(4),
-        vb: new Int32Array(48).fill(-2),
-        vp: new Float32Array(6).fill(NaN),
-        sc: new Int32Array(4).fill(-1),
-        sref: -1,
-        bc: new Float32Array(4).fill(NaN),
-        ib: new Int32Array(3).fill(-2)
-      };
+      const reuse = Module.uewReusePassState !== false;
+      if (!st || !reuse) {
+        st = g.pst = {
+          pass: null,
+          pipe: -1,
+          bg: new Int32Array(4),
+          off: new Uint32Array(32),
+          nd: new Int32Array(4),
+          vb: new Int32Array(48),
+          vp: new Float32Array(6),
+          sc: new Int32Array(4),
+          sref: -1,
+          bc: new Float32Array(4),
+          ib: new Int32Array(3)
+        };
+      }
+      st.pass = pass;
+      st.pipe = -1;
+      st.bg.fill(-1);
+      st.off.fill(0);
+      st.nd.fill(0);
+      st.vb.fill(-2);
+      st.vp.fill(NaN);
+      st.sc.fill(-1);
+      st.sref = -1;
+      st.bc.fill(NaN);
+      st.ib.fill(-2);
     }
     if (st.pipe !== pipeId) {
       pass.setPipeline(pipe);
