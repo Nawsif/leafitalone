@@ -34,33 +34,19 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
 // include: /Users/zdodson/Documents/Codex/2026-12-16/dec/outputs/unityport/vendor/UnityKit/engine/Wasm/runtime/web/uew_files.js
 // Game files fetched on demand in 1 MB blocks (host_remote.c). data/index.txt lists every file;
 // data/<id> is its first part and data/<id>.<n> the rest.
-((() => {
-  if (typeof ENVIRONMENT_IS_PTHREAD != "undefined" && ENVIRONMENT_IS_PTHREAD) return;
-  // page-side only; worker threads skip it
+(() => {
+  if (typeof ENVIRONMENT_IS_PTHREAD != "undefined" && ENVIRONMENT_IS_PTHREAD) return;   // page-side only; worker threads skip it
   const BLOCK = 1 << 20;
   const F = Module.uewFiles = {
-    base: Module.uewDataUrl || "data/",
-    part: 16 << 20,
-    cacheMax: (Module.uewCacheMB || 640) << 20,
-    files: [],
-    byPath: new Map,
-    dirs: new Map,
-    cache: new Map,
-    cacheBytes: 0,
-    pending: new Map,
-    next: new Map,
-    fetched: 0
+    base: Module.uewDataUrl || "data/", part: 16 << 20, cacheMax: (Module.uewCacheMB || 640) << 20,
+    files: [], byPath: new Map(), dirs: new Map(), cache: new Map(), cacheBytes: 0, pending: new Map(), next: new Map(),
+    fetched: 0,
   };
   const norm = p => p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "").toLowerCase();
   const key = (id, b) => id * 1048576 + b;
   // something a green thread may be blocked on has finished: end an idle wait now instead of at its timer
-  Module.uewWake = () => {
-    const w = Module.uewIdleWake;
-    if (w) {
-      Module.uewIdleWake = null;
-      w();
-    }
-  };
+  Module.uewWake = () => { const w = Module.uewIdleWake; if (w) { Module.uewIdleWake = null; w(); } };
+
   F.load = text => {
     const lines = text.split(/\r?\n/);
     const head = lines[0].split(" ");
@@ -71,26 +57,17 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
       const p = norm(orig);
       let d = F.dirs.get(p);
       if (!d) {
-        d = new Map;
+        d = new Map();
         F.dirs.set(p, d);
         const i = orig.lastIndexOf("/");
-        if (i >= 0) addDir(orig.slice(0, i), orig.slice(i + 1), {
-          dir: true
-        });
+        if (i >= 0) addDir(orig.slice(0, i), orig.slice(i + 1), { dir: true });
       }
       if (name && !d.has(name)) d.set(name, e);
     };
     for (let i = 1; i < lines.length; i++) {
       if (!lines[i]) continue;
       const [size, mtime, flags, path, blocks] = lines[i].split("\t");
-      const f = {
-        id: F.files.length,
-        size: +size,
-        mtime: +mtime,
-        stub: flags == "1",
-        z: flags == "2",
-        blocks
-      };
+      const f = { id: F.files.length, size: +size, mtime: +mtime, stub: flags == "1", z: flags == "2", blocks };
       F.files.push(f);
       // Keep manifest IDs stable, but never expose macOS sidecars to game directory scans.
       if (/(?:^|\/)(?:\._[^/]*|\.DS_Store)(?:\/|$)/.test(path)) continue;
@@ -102,9 +79,7 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
   };
   F.lookup = p => {
     p = norm(p);
-    return F.byPath.get(p) || (F.dirs.has(p) ? {
-      dir: true
-    } : null);
+    return F.byPath.get(p) || (F.dirs.has(p) ? { dir: true } : null);
   };
   F.list = p => {
     const d = F.dirs.get(norm(p));
@@ -113,12 +88,10 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     for (const [name, e] of d) s += `${name}\t${e.dir ? 1 : 0}\t${e.size || 0}\t${e.mtime || 0}\n`;
     return s;
   };
+
   const get = k => {
     const v = F.cache.get(k);
-    if (v) {
-      F.cache.delete(k);
-      F.cache.set(k, v);
-    }
+    if (v) { F.cache.delete(k); F.cache.set(k, v); }
     return v;
   };
   const put = (k, buf) => {
@@ -137,112 +110,161 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
   const E = Module.uewEmbed;
   // disk copy (Cache Storage): whole parts saved by the background downloader (diskStart, below). A read slices the
   // stored blob, which stays on disk, so a part the downloader already has costs no download, this visit or the next
-  const D = {
-    on: !E && Module.uewDiskCache !== false && typeof caches != "undefined" && !!self.isSecureContext,
-    c: null,
-    have: new Set,
-    blobs: new Map,
-    done: 0,
-    total: 0,
-    bytes: 0,
-    off: false
-  };
+  const D = { on: !E && Module.uewDiskCache !== false && typeof caches != "undefined" && !!self.isSecureContext,
+              c: null, have: new Set(), blobs: new Map(), done: 0, total: 0, bytes: 0, off: false };
   // published builds (uewPreloadAll): the game starts only once every part is in the disk copy (preRun, below)
-  D.finished = new Promise(r => {
-    D.finish = r;
-  });
+  D.finished = new Promise(r => { D.finish = r; });
   F.disk = D;
+  const blobReads = new Map();
+  let blobBytes = 0;
+  const forgetBlob = n => { const b = D.blobs.get(n); if (b) { D.blobs.delete(n); blobBytes -= b.size; } };
+  const rememberBlob = (n, blob) => {
+    forgetBlob(n); D.blobs.set(n,blob); blobBytes += blob.size;
+    while (blobBytes > 64 * 1048576 && D.blobs.size > 1) forgetBlob(D.blobs.keys().next().value);
+    return blob;
+  };
   const diskBlob = async n => {
+    const prior = D.blobs.get(n);
+    if (prior) return rememberBlob(n,prior);
     if (!D.c || !D.have.has(n)) return null;
-    let b = D.blobs.get(n);
-    if (b) return b;
-    try {
-      const r = await D.c.match(F.base + n);
-      b = r ? await r.blob() : null;
-    } catch (e) {
-      b = null;
+    if (!blobReads.has(n)) {
+      const read = (async () => {
+        try {
+          const r = await D.c.match(F.base+n);
+          if (r) return rememberBlob(n,await r.blob());
+        } catch (_) {}
+        D.have.delete(n);
+        return null;
+      })();
+      blobReads.set(n,read);
+      read.finally(()=>blobReads.delete(n)).catch(()=>{});
     }
-    if (b) {
-      if (D.blobs.size > 256) D.blobs.clear();
-      D.blobs.set(n, b);
-    } else D.have.delete(n);
-    return b;
+    return blobReads.get(n);
+  };
+  const partReady = n => {
+    if (D.wanted?.has(n)) { D.complete.add(n); D.done = D.complete.size; }
+  };
+  const partDiscarded = n => {
+    if (D.complete?.delete(n)) D.done=D.complete.size;
   };
   F.busy = 0;
+  const wholePending = new Map();
+  let wholeActive = 0;
+  const wholeWait = [];
+  async function wholeSlot() {
+    if (wholeActive >= 4) await new Promise(r=>wholeWait.push(r));
+    else wholeActive++;
+  }
+  function wholeRelease() {
+    const next=wholeWait.shift();
+    if(next) next();
+    else wholeActive--;
+  }
+  const partSize = (id, part) => {
+    const f = F.files[id];
+    if (!f.z) return Math.min(F.part, f.size - part * F.part);
+    return layout(f).reduce((n,e) => n + (e.part === part ? e.len : 0), 0);
+  };
+  const requestWhole = (id, part) => {
+    const n = name(id, part);
+    if (wholePending.has(n)) return wholePending.get(n);
+    const task = (async () => {
+      const f = F.files[id], expected = partSize(id, part);
+      const cached=await diskBlob(n);
+      if (cached && cached.size===expected) { partReady(n); return cached; }
+      await wholeSlot();
+      try {
+        const address = url(id, part) + '?uewpart=' + encodeURIComponent(f.size + '-' + f.mtime + '-' + expected);
+        const r = await fetch(address, {cache:'reload'});
+        const blob = await r.blob();
+        if (r.status !== 200 || blob.size !== expected)
+          throw new Error('Incomplete game data: '+n+' ('+blob.size+'/'+expected+' bytes, HTTP '+r.status+')');
+        rememberBlob(n,blob); partReady(n);
+        if (D.c && !D.off) {
+          try {
+            await D.c.put(F.base + n,new Response(blob,{headers:{'Content-Type':'application/octet-stream'}}));
+            D.have.add(n);
+          } catch (_) {} // validated data is still usable without a persistent cache
+        }
+        return blob;
+      } finally { wholeRelease(); }
+    })();
+    wholePending.set(n,task);
+    task.finally(() => wholePending.delete(n)).catch(() => {});
+    return task;
+  };
   const fetchPart = async (id, part, from, to) => {
-    const bl = await diskBlob(name(id, part));
-    if (bl) return {
-      status: from == null ? 200 : 206,
-      buf: new Uint8Array(await (from == null ? bl : bl.slice(from, to)).arrayBuffer())
-    };
+    const n = name(id, part), expected = partSize(id, part);
+    const bl = await diskBlob(n);
+    if (bl && bl.size === expected) {
+      partReady(n);
+      return {status:from == null ? 200:206, buf:new Uint8Array(await (from == null ? bl:bl.slice(from,to)).arrayBuffer())};
+    }
+    if (bl) {
+      D.have.delete(n); forgetBlob(n); partDiscarded(n);
+      if (D.c) await D.c.delete(F.base+n).catch(() => {});
+    }
     F.busy++;
     try {
+      if (!E && Module.uewWholeParts) {
+        const source = await requestWhole(id, part);
+        return {status:from==null?200:206,buf:new Uint8Array(await (from==null?source:source.slice(from,to)).arrayBuffer())};
+      }
       return await fetchNet(id, part, from, to);
-    } finally {
-      F.busy--;
-    }
+    } finally { F.busy--; }
   };
   const fetchNet = async (id, part, from, to) => {
     if (E) {
       const b = E.part(name(id, part));
       if (!b) throw new Error(`missing embedded part ${name(id, part)}`);
-      return {
-        status: from == null ? 200 : 206,
-        buf: new Uint8Array(await (from == null ? b : b.slice(from, to)).arrayBuffer())
-      };
+      return {status:from == null ? 200:206, buf:new Uint8Array(await (from == null ? b:b.slice(from,to)).arrayBuffer())};
     }
-    const r = await fetch(url(id, part), from == null ? {} : {
-      headers: {
-        Range: `bytes=${from}-${to - 1}`
-      }
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status} for ${url(id, part)}`);
-    return {
-      status: r.status,
-      buf: new Uint8Array(await r.arrayBuffer())
-    };
+    const r = await fetch(url(id, part), from == null ? {} : {headers:{Range:`bytes=${from}-${to-1}`}});
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (r.status === 200 && buf.length === partSize(id,part)) return {status:200,buf};
+    if (from != null && r.status === 206 && buf.length === to-from) {
+      const range=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get('Content-Range') || '');
+      if (range && +range[1] === from && +range[2] === to-1 && +range[3] === partSize(id,part)) return {status:206,buf};
+    }
+    // A short or mismatched 206 is never passed to the decompressor/game.
+    const full = await requestWhole(id,part);
+    return {status:from==null?200:206,buf:new Uint8Array(await (from==null?full:full.slice(from,to)).arrayBuffer())};
   };
+
   // where each block of a file sits: raw files are plain slices, deflated ones follow the size list in the index
   const layout = f => {
     if (f.L) return f.L;
     if (!f.z) {
       const per = F.part / BLOCK, n = Math.max(1, Math.ceil(f.size / BLOCK));
-      f.L = Array.from({
-        length: n
-      }, (_, b) => (({
-        part: Math.floor(b / per),
-        off: (b % per) * BLOCK,
-        len: Math.min(BLOCK, f.size - b * BLOCK)
-      })));
+      f.L = Array.from({ length: n }, (_, b) => ({ part: Math.floor(b / per), off: (b % per) * BLOCK, len: Math.min(BLOCK, f.size - b * BLOCK) }));
     } else {
       let part = 0, used = 0;
       f.L = f.blocks.split(",").map(x => {
         const len = parseInt(x, 16);
-        if (used && used + len > F.part) {
-          part++;
-          used = 0;
-        }
-        const e = {
-          part,
-          off: used,
-          len
-        };
+        if (used && used + len > F.part) { part++; used = 0; }
+        const e = { part, off: used, len };
         used += len;
         return e;
       });
     }
     return f.L;
   };
-  const inflate = async buf => new Uint8Array(await new Response(new Blob([ buf ]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+  const inflate = async buf =>
+    new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
   const unpack = (f, b, buf) => {
     const raw = Math.min(BLOCK, f.size - b * BLOCK);
-    return f.z && buf.length != raw ? inflate(buf) : buf;
+    if (!f.z || buf.length === raw) return buf;
+    return inflate(buf).then(out => {
+      if (out.byteLength !== raw) throw new Error("Incomplete decoded game data: "+f.id+":"+b);
+      return out;
+    });
   };
+
   async function download(f, b) {
     if (f.stub) return new Uint8Array(Math.min(BLOCK, f.size - b * BLOCK));
     const L = layout(f), e = L[b];
     const whole = L.length == 1;
-    for (let attempt = 0; ;attempt++) {
+    for (let attempt = 0; ; attempt++) {
       try {
         const t0 = performance.now();
         F.inflight = (F.inflight || 0) + 1;
@@ -254,19 +276,14 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
         F.inflight--;
         F.fetchMs = (F.fetchMs || 0) + performance.now() - t0;
         if (window.uewStats) {
-          const st = (F.per || (F.per = new Map)), e = st.get(f.id) || {
-            n: 0,
-            bytes: 0,
-            uniq: new Set
-          };
-          e.n++;
-          e.bytes += buf.length;
-          e.uniq.add(b);
-          st.set(f.id, e);
+          const st = (F.per || (F.per = new Map())), e = st.get(f.id) || { n: 0, bytes: 0, uniq: new Set() };
+          e.n++; e.bytes += buf.length; e.uniq.add(b); st.set(f.id, e);
         }
         if (!whole && r.status == 200) {
           // no Range support on this server: keep every block of the part
-          for (let i = 0; i < L.length; i++) if (i != b && L[i].part == e.part && !F.cache.has(key(f.id, i))) put(key(f.id, i), await unpack(f, i, buf.slice(L[i].off, L[i].off + L[i].len)));
+          for (let i = 0; i < L.length; i++)
+            if (i != b && L[i].part == e.part && !F.cache.has(key(f.id, i)))
+              put(key(f.id, i), await unpack(f, i, buf.slice(L[i].off, L[i].off + L[i].len)));
           buf = buf.slice(e.off, e.off + e.len);
         }
         return await unpack(f, b, buf);
@@ -276,56 +293,35 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
       }
     }
   }
+
   const block = (id, b) => {
     const k = key(id, b);
     const hit = get(k);
     if (hit) return hit;
     let p = F.pending.get(k);
     if (!p) {
-      p = download(F.files[id], b).then(buf => {
-        F.pending.delete(k);
-        F.failed.delete(k);
-        put(k, buf);
-        Module.uewWake();
-        return buf;
-      }, e => {
-        F.pending.delete(k);
-        F.failed.add(k);
-        Module.uewWake();
-        throw e;
-      });
+      p = download(F.files[id], b).then(buf => { F.pending.delete(k); F.failed.delete(k); put(k, buf); Module.uewWake(); return buf; },
+                                         e => { F.pending.delete(k); F.failed.add(k); Module.uewWake(); throw e; });
       F.pending.set(k, p);
     }
     return p;
   };
+
   // several neighbouring blocks in one request (browsers allow only 6 at a time per server, so fewer, bigger ones win)
   const blocks = (id, b0, b1) => {
     const f = F.files[id];
-    if (f.stub || b1 <= b0) {
-      for (let b = b0; b <= b1; b++) {
-        const r = block(id, b);
-        if (r instanceof Promise) r.catch(() => {});
-      }
-      return;
-    }
+    if (f.stub || b1 <= b0) { for (let b = b0; b <= b1; b++) { const r = block(id, b); if (r instanceof Promise) r.catch(() => {}); } return; }
     const L = layout(f);
-    if (L.length == 1) {
-      const r = block(id, b0);
-      if (r instanceof Promise) r.catch(() => {});
-      return;
-    }
+    if (L.length == 1) { const r = block(id, b0); if (r instanceof Promise) r.catch(() => {}); return; }
     let run = [];
     const go = () => {
       if (!run.length) return;
       const bs = run;
       run = [];
-      if (bs.length == 1) {
-        block(id, bs[0]).catch(() => {});
-        return;
-      }
+      if (bs.length == 1) { block(id, bs[0]).catch(() => {}); return; }
       const first = L[bs[0]], lastE = L[bs[bs.length - 1]], from = first.off, to = lastE.off + lastE.len;
-      const all = ((async () => {
-        for (let attempt = 0; ;attempt++) {
+      const all = (async () => {
+        for (let attempt = 0; ; attempt++) {
           try {
             const t0 = performance.now();
             const r = await fetchPart(f.id, first.part, from, to);
@@ -337,15 +333,8 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
             F.requests = (F.requests || 0) + 1;
             F.fetchMs = (F.fetchMs || 0) + performance.now() - t0;
             if (window.uewStats) {
-              const st = (F.per || (F.per = new Map)), e = st.get(f.id) || {
-                n: 0,
-                bytes: 0,
-                uniq: new Set
-              };
-              e.n++;
-              e.bytes += buf.length;
-              for (const b of bs) e.uniq.add(b);
-              st.set(f.id, e);
+              const st = (F.per || (F.per = new Map())), e = st.get(f.id) || { n: 0, bytes: 0, uniq: new Set() };
+              e.n++; e.bytes += buf.length; for (const b of bs) e.uniq.add(b); st.set(f.id, e);
             }
             return buf;
           } catch (err_) {
@@ -353,36 +342,25 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
             await new Promise(r => setTimeout(r, 500 << attempt));
           }
         }
-      }))();
+      })();
       for (const b of bs) {
         const k = key(id, b), e = L[b];
-        const pr = all.then(buf => unpack(f, b, buf.slice(e.off - from, e.off - from + e.len))).then(v => {
-          F.pending.delete(k);
-          F.failed.delete(k);
-          put(k, v);
-          Module.uewWake();
-          return v;
-        }, e => {
-          F.pending.delete(k);
-          F.failed.add(k);
-          Module.uewWake();
-          throw e;
-        });
+        const pr = all.then(buf => unpack(f, b, buf.slice(e.off - from, e.off - from + e.len)))
+          .then(v => { F.pending.delete(k); F.failed.delete(k); put(k, v); Module.uewWake(); return v; },
+                e => { F.pending.delete(k); F.failed.add(k); Module.uewWake(); throw e; });
         pr.catch(() => {});
         F.pending.set(k, pr);
       }
     };
     for (let b = b0; b <= b1; b++) {
       const k = key(id, b);
-      if (F.cache.has(k) || F.pending.has(k)) {
-        go();
-        continue;
-      }
+      if (F.cache.has(k) || F.pending.has(k)) { go(); continue; }
       if (run.length && L[run[0]].part != L[b].part) go();
       run.push(b);
     }
     go();
   };
+
   const ahead = (id, off, len) => {
     const f = F.files[id], end = off + len;
     const seq = F.next.get(id) === off;
@@ -391,196 +369,143 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     const last = Math.floor((f.size - 1) / BLOCK), b = Math.floor(end / BLOCK);
     if (b <= last) blocks(id, b, Math.min(last, b + 7));
   };
+
   // boot plan: the blocks the game read up to its first few hundred frames, in order, kept from the last session.
   // The next boot fetches them a window ahead of the game (starting while the wasm is still compiling).
   // A plan shipped with the build (bootplan.txt, recorded once with ?record=1 through the menu and into a level) is used
   // first, so a first-time visitor's downloads also run ahead of the game; the visitor's own plan is the fallback.
-  const T = {
-    key: "",
-    sig: "",
-    seen: new Set,
-    order: [],
-    rec: true,
-    plan: [],
-    pos: 0,
-    q: [],
-    qset: new Set,
-    record: /[?&]record=1(&|$)/.test(location.search),
-    posted: 0,
-    shipped: false
-  };
+  const T = { key: "", sig: "", seen: new Set(), order: [], rec: true, plan: [], pos: 0, q: [], qset: new Set(),
+              record: /[?&]record=1(&|$)/.test(location.search), posted: 0, shipped: false };
   const pump = () => {
     while (T.pos < T.plan.length && T.q.length < 160) {
       const [id, b0, n] = T.plan[T.pos++];
       if (!F.files[id]) continue;
       const last = Math.floor((F.files[id].size - 1) / BLOCK), b1 = Math.min(last, b0 + n - 1);
       blocks(id, b0, b1);
-      for (let b = b0; b <= b1; b++) {
-        const k = key(id, b);
-        if (!T.qset.has(k)) {
-          T.qset.add(k);
-          T.q.push(k);
-        }
-      }
+      for (let b = b0; b <= b1; b++) { const k = key(id, b); if (!T.qset.has(k)) { T.qset.add(k); T.q.push(k); } }
     }
   };
   const touch = (id, b0, b1) => {
     for (let b = b0; b <= b1; b++) {
       const k = key(id, b);
       // the game reached a planned block: everything planned before it is behind us too
-      if (T.qset.has(k)) {
-        let x;
-        do {
-          x = T.q.shift();
-          T.qset.delete(x);
-        } while (x !== k);
-        pump();
-      }
-      if (T.rec && !T.seen.has(k)) {
-        T.seen.add(k);
-        T.order.push(k);
-      }
+      if (T.qset.has(k)) { let x; do { x = T.q.shift(); T.qset.delete(x); } while (x !== k); pump(); }
+      if (T.rec && !T.seen.has(k)) { T.seen.add(k); T.order.push(k); }
     }
-    if (T.rec && !T.record && T.order.length > 2e4) save();
+    if (T.rec && !T.record && T.order.length > 20000) save();
   };
   const runsOf = () => {
     const runs = [];
     for (const k of T.order) {
       const id = Math.floor(k / 1048576), b = k % 1048576, r = runs[runs.length - 1];
-      if (r && r[0] === id && r[1] + r[2] === b) r[2]++; else runs.push([ id, b, 1 ]);
+      if (r && r[0] === id && r[1] + r[2] === b) r[2]++;
+      else runs.push([id, b, 1]);
     }
     return runs;
   };
   const save = () => {
     if (!T.rec || T.record) return;
     T.rec = false;
-    try {
-      localStorage.setItem(T.key, runsOf().map(r => r.join(":")).join(","));
-    } catch (e) {}
+    try { localStorage.setItem(T.key, runsOf().map(r => r.join(":")).join(",")); } catch (e) {}
   };
   F.boot = async () => {
-    T.sig = F.files.length + ":" + F.files.reduce((a, f) => (a + f.size) % 1e15, 0);
+    let manifestHash = 2166136261;
+    for (const [path,f] of F.byPath) {
+      const text=path+':'+f.size+':'+f.mtime+':'+(f.blocks||'');
+      for (let i=0;i<text.length;i++) manifestHash=Math.imul(manifestHash^text.charCodeAt(i),16777619);
+    }
+    T.sig = F.files.length + ":" + F.files.reduce((a, f) => (a + f.size) % 1e15, 0) + ':' + (manifestHash>>>0).toString(16) + ':validated-v2';
     T.key = "uewBoot:" + location.pathname + ":" + T.sig;
     let saved = "";
     if (!E && !T.record) {
       // bootplan.txt: "uewasm-boot 1 <sig>" and then the runs; a plan made for other data (the build changed) is ignored
       try {
-        const r = await fetch("bootplan.txt", {
-          cache: "no-cache"
-        });
+        const r = await fetch("bootplan.txt", { cache: "no-cache" });
         const t = r.ok ? (await r.text()).split("\n") : [];
-        if (t[0] && t[0].trim() == "uewasm-boot 1 " + T.sig) {
-          saved = (t[1] || "").trim();
-          T.shipped = !!saved;
-        }
+        if (t[0] && t[0].trim() == "uewasm-boot 1 " + T.sig) { saved = (t[1] || "").trim(); T.shipped = !!saved; }
       } catch (e) {}
-      if (!saved) try {
-        saved = localStorage.getItem(T.key) || "";
-      } catch (e) {}
+      if (!saved) try { saved = localStorage.getItem(T.key) || ""; } catch (e) {}
     }
     // the game image is read whole at startup: fetch it now, alongside the code download and compile
     const img = !E && F.byPath.get("/image.bin");
-    if (img && !saved) blocks(img.id, 0, Math.floor((img.size - 1) / BLOCK));
+    if (img && !saved && !Module.uewWholeParts) blocks(img.id, 0, Math.floor((img.size - 1) / BLOCK));
     T.plan = saved && !E ? saved.split(",").map(r => r.split(":").map(Number)) : [];
-    pump();
+    if (Module.uewWholeParts) {
+      // Whole-part transport already prefetches the compressed bytes on disk.
+      // Do not also decode the same speculative blocks into the Unity read cache.
+      T.pos = T.plan.length;
+    } else pump();
     if (T.record) {
       // ?record=1: record the whole session and save the plan to the dev server (serve.py) every 5 s
       setInterval(() => {
         if (T.order.length == T.posted) return;
         T.posted = T.order.length;
-        fetch("__bootplan", {
-          method: "POST",
-          body: "uewasm-boot 1 " + T.sig + "\n" + runsOf().map(r => r.join(":")).join(",") + "\n"
-        }).catch(() => {});
-      }, 5e3);
-    } else if (T.shipped) T.rec = false; else {
-      const t = setInterval(() => {
-        if ((Module.uewPresents | 0) >= 300) {
-          clearInterval(t);
-          save();
-        }
-      }, 1e3);
+        fetch("__bootplan", { method: "POST", body: "uewasm-boot 1 " + T.sig + "\n" + runsOf().map(r => r.join(":")).join(",") + "\n" }).catch(() => {});
+      }, 5000);
+    } else if (T.shipped) T.rec = false;
+    else {
+      const t = setInterval(() => { if ((Module.uewPresents | 0) >= 300) { clearInterval(t); save(); } }, 1000);
     }
     diskStart();
   };
+
   // background downloader: every part of the game's files goes to the disk copy, the boot plan's first (in the order
   // the game reads them), then the rest, two at a time and only while the game itself is not waiting on downloads.
   // A copy made for other data (the build changed) is deleted.
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const diskStart = async () => {
-    if (!D.on) {
-      D.finish();
-      return;
-    }
+    if (!D.on) { D.finish(); return; }
     try {
       const pre = "uew-data:" + location.pathname + ":";
       const nm = pre + T.sig;
       for (const k of await caches.keys()) if (k.startsWith(pre) && k != nm) caches.delete(k);
       D.c = await caches.open(nm);
       for (const r of await D.c.keys()) D.have.add(r.url.slice(r.url.lastIndexOf("/") + 1));
-    } catch (e) {
-      D.on = false;
-      D.c = null;
-      D.finish();
-      return;
-    }
-    const order = [], seen = new Set;
-    const add = n => {
-      if (!seen.has(n)) {
-        seen.add(n);
-        order.push(n);
-      }
-    };
-    const partsOf = (f, b0, b1) => {
-      const L = layout(f);
-      for (let b = b0; b <= b1 && b < L.length; b++) add(name(f.id, L[b].part));
-    };
-    for (const [id, b0, n] of T.plan) {
-      const f = F.files[id];
-      if (f && !f.stub && f.size) partsOf(f, b0, b0 + n - 1);
-    }
+    } catch (e) { D.on = false; D.c = null; D.finish(); return; }
+    const order = [], seen = new Set();
+    const add = n => { if (!seen.has(n)) { seen.add(n); order.push(n); } };
+    const partsOf = (f, b0, b1) => { const L = layout(f); for (let b = b0; b <= b1 && b < L.length; b++) add(name(f.id, L[b].part)); };
+    const image=F.byPath.get("/image.bin");
+    if(!T.plan.length && image && image.size) partsOf(image,0,Math.floor((image.size-1)/BLOCK));
+    for (const [id, b0, n] of T.plan) { const f = F.files[id]; if (f && !f.stub && f.size) partsOf(f, b0, b0 + n - 1); }
     if (Module.uewDiskAll !== false) for (const f of F.files) if (!f.stub && f.size) partsOf(f, 0, 1 << 30);
     D.total = order.length;
-    D.done = order.filter(n => D.have.has(n)).length;
+    D.wanted = new Set(order);
+    D.complete = new Set(order.filter(n => D.have.has(n) || D.blobs.has(n)));
+    D.done = D.complete.size;
     let i = 0;
     const worker = async () => {
       while (i < order.length && !D.off) {
         const n = order[i++];
         if (D.have.has(n)) continue;
-        while (F.busy > 1 && !D.pre) await sleep(150);
+        while (F.busy > 0 && !D.pre) await sleep(100);
         try {
-          const r = await fetch(F.base + n);
-          if (!r.ok) continue;
-          const len = +(r.headers.get("Content-Length") || 0);
-          await D.c.put(F.base + n, r);
-          D.have.add(n);
-          D.done++;
-          D.bytes += len;
+          const [id, part='0'] = n.split('.');
+          const before=D.have.has(n);
+          const blob = await requestWhole(+id,+part);
+          if(!before) D.bytes += blob.size;
         } catch (e) {
           // out of storage: stop and keep what is saved
           if (e && e.name == "QuotaExceededError") D.off = true;
-          await sleep(1e3);
+          await sleep(1000);
         }
       }
     };
     // before the game starts (uewPreloadAll) the downloads have the network to themselves: more at once
     D.pre = !!Module.uewPreloadAll && !T.record;
-    Promise.all(Array.from({
-      length: D.pre ? 6 : 2
-    }, worker)).finally(() => {
-      D.pre = false;
-      D.finish();
-    });
+    Promise.all(Array.from({ length: D.pre ? 4 : 1 }, worker)).finally(() => { D.pre = false; D.finish(); });
   };
+
   const copy = (bufs, b0, off, len, dst) => {
     let done = 0;
     for (let i = 0; i < bufs.length; i++) {
       const s = i ? 0 : off - b0 * BLOCK, n = Math.min(bufs[i].length - s, len - done);
-      HEAPU8.set(bufs[i].subarray(s, s + n), dst + done >>> 0);
+      HEAPU8.set(bufs[i].subarray(s, s + n), dst + done);
       done += n;
     }
     return done;
   };
+
   F.readCached = (id, off, len, dst) => {
     dst = Number(dst);
     if (!len) return 0;
@@ -594,8 +519,9 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     ahead(id, off, len);
     return copy(bufs, b0, off, len, dst);
   };
+
   // non-blocking form for green threads: start the downloads, poll ready() (true once every block is in, or one failed)
-  F.failed = new Set;
+  F.failed = new Set();
   F.start = (id, off, len) => {
     const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK);
     // a miss in a big file (pak reads hop around): the blocks after it usually follow soon, fetch them in the same request
@@ -613,12 +539,15 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     }
     return 1;
   };
+
   // debug: which files were downloaded most, and how often blocks came down again after leaving the cache
   F.report = () => {
-    const paths = new Map;
+    const paths = new Map();
     for (const [p, f] of F.byPath) paths.set(f.id, p);
-    return [ `disk copy ${D.done} / ${D.total} parts (${(D.bytes / 1048576).toFixed(0)} MB this visit)`, `boot plan${T.shipped ? " (shipped)" : ""} ${T.plan.length} runs, at ${T.pos}, ${T.q.length} ahead, recorded ${T.order.length} blocks (${T.rec ? "still recording" : "saved"})`, `${F.requests} requests, ${(F.fetchMs / F.requests).toFixed(1)} ms each on average, up to ${F.maxInflight} at once` ].concat([ ...(F.per || []) ].sort((x, y) => y[1].bytes - x[1].bytes).slice(0, 15).map(([id, e]) => `${(e.bytes / 1048576).toFixed(0)} MB in ${e.n} (${e.uniq.size} distinct blocks of ${Math.ceil(F.files[id].size / BLOCK)}) ${paths.get(id)}`)).join("\n");
+    return [`disk copy ${D.done} / ${D.total} parts (${(D.bytes / 1048576).toFixed(0)} MB this visit)`, `boot plan${T.shipped ? " (shipped)" : ""} ${T.plan.length} runs, at ${T.pos}, ${T.q.length} ahead, recorded ${T.order.length} blocks (${T.rec ? "still recording" : "saved"})`, `${F.requests} requests, ${(F.fetchMs / F.requests).toFixed(1)} ms each on average, up to ${F.maxInflight} at once`].concat([...(F.per || [])].sort((x, y) => y[1].bytes - x[1].bytes).slice(0, 15)
+      .map(([id, e]) => `${(e.bytes / 1048576).toFixed(0)} MB in ${e.n} (${e.uniq.size} distinct blocks of ${Math.ceil(F.files[id].size / BLOCK)}) ${paths.get(id)}`)).join("\n");
   };
+
   F.read = async (id, off, len, dst) => {
     dst = Number(dst);
     const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK), want = [];
@@ -632,13 +561,11 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
       return -1;
     }
   };
+
   // the index (and the boot plan's downloads) start now, alongside the wasm download and compile
-  const index = (E ? Promise.resolve(E.index) : fetch(F.base + "index.txt").then(r => r.ok ? r.text() : null)).then(t => {
-    if (t) {
-      F.load(t);
-      F.boot();
-    } else err("[files] no data/index.txt, game files unavailable");
-  }).catch(e => err(`[files] ${e.message}`));
+  const index = (E ? Promise.resolve(E.index) : fetch(F.base + "index.txt").then(r => r.ok ? r.text() : null))
+    .then(t => { if (t) { F.load(t); F.boot(); } else err("[files] no data/index.txt, game files unavailable"); })
+    .catch(e => err(`[files] ${e.message}`));
   Module.preRun = [].concat(Module.preRun || []);
   Module.preRun.push(() => {
     addRunDependency("uew-files");
@@ -646,10 +573,11 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     // published builds: every game file downloaded and every recorded shader compiled before the game starts
     if (Module.uewPreloadAll && !T.record && !E) {
       addRunDependency("uew-preload");
-      index.then(() => D.finished).then(() => self.uewWarm && self.uewWarm.ready).catch(() => {}).finally(() => removeRunDependency("uew-preload"));
+      index.then(() => D.finished).then(() => self.uewWarm && self.uewWarm.ready).catch(() => {})
+        .finally(() => removeRunDependency("uew-preload"));
     }
   });
-}))();
+})();
 
 // end include: /Users/zdodson/Documents/Codex/2026-12-16/dec/outputs/unityport/vendor/UnityKit/engine/Wasm/runtime/web/uew_files.js
 // include: /Users/zdodson/Documents/Codex/2026-12-16/dec/outputs/unityport/vendor/UnityKit/engine/Wasm/runtime/web/uew_save.js
