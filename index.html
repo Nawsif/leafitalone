@@ -18,7 +18,7 @@
 </head>
 <body>
 <canvas id="canvas" width="1920" height="1080" tabindex="0"></canvas>
-<script id="unityport-custom-loader" src="custom-loader.js"></script>
+<script id="unityport-custom-loader" src="custom-loader.js?v=unified-start-1"></script>
 <div id="fps"></div>
 <script>
   // frame counter: Ctrl+Shift+F toggles it (remembered), ?fps=1 or ?fps=0 in the address overrides
@@ -56,6 +56,7 @@ ${fps ? (1000 / fps).toFixed(1) : "0"} ms`;
   const status = { set textContent(t) { window.PortLoader.setStatus(t); } };
   var Module = {
     canvas: document.getElementById("canvas"),
+    leafStartupAssets: {"total":844646750,"parts":{"115":24812741,"115.1":18368046,"98":108,"97":22,"102":6437629,"19":1080,"20":1226,"99":100558,"100":309449,"17":952152,"106":126076,"101":1361134,"18":83418,"110":3696,"107":1469,"111":94782,"96":449,"94":110140,"44":2137,"22":13778,"35":68487,"31":2632,"28":24413117,"28.3":22899808,"28.1":24521233,"28.2":25126495,"45":5237,"24":10517,"51":4094403,"71":1323750,"52":24754509,"23":139266,"52.1":24904640,"52.2":24904018,"52.3":515487,"32":42624,"25":3289941,"43":2033,"34":353147,"27":1668,"108":22743674,"46":5680,"48":2499181,"82":24971312,"61":24432662,"42":2928,"29":1836,"41":4957,"26":10293,"36":7504,"33":2662,"39":3360,"61.1":5018194,"82.1":5622871,"109":2255402,"50":13623080,"84":2263864,"65":14462885,"90":836103,"79":22876965,"89":4644230,"75":25060896,"59":9632865,"72":2855250,"68":24370874,"70":1221343,"81":6052509,"62":24642945,"60":24528908,"64":15530699,"77":5833039,"55":25134192,"58":15671752,"54":2864984,"92":4574761,"80":13090746,"56":4154085,"60.1":3335419,"67":14292126,"78":6463577,"63":7412525,"76":1245147,"91":4765833,"53":1956362,"93":2674372,"86":2822921,"74":1770439,"66":1717309,"85":8703144,"57":2199672,"83":3639714,"73":163067,"69":6039593,"49":1890566,"38":3630,"30":1590,"55.1":24729368,"55.2":24254936,"55.3":24354975,"75.1":8271421,"55.4":1820478,"68.1":24483803,"62.1":2918656,"68.2":24573456,"68.3":24328506,"68.4":24463388,"37":5454,"68.5":3681486,"40":1224}},
     arguments: ["--image", "/image.bin", "--root", "/game", "--save", "/save/LeafitAlone", "--exe", "Leaf it Alone.exe", "-force-d3d11", "-screen-fullscreen", "0", "-window-mode", "windowed", "-screen-width", "1920", "-screen-height", "1080", "-logFile", "-", "-force-gfx-direct", "-job-worker-count", "0"].concat(new URLSearchParams(location.search).getAll("arg")),
     uewSave: "/save/LeafitAlone",
     uewSeed: {},
@@ -109,6 +110,6 @@ ${fps ? (1000 / fps).toFixed(1) : "0"} ms`;
   addEventListener('pageshow',restore);
 })();</script>
 <script id="unityport-graphics-preset">Module.uewJsonPresets={"Users/Player/AppData/LocalLow/Eternity/Leaf it Alone/settings.json":{"revision":"leaf-sharp-fast-v1","values":{"version":1,"video":{"resolution":{"width":1920,"height":1080},"textureResolution":1,"shadowResolution":1,"maxFramerate":60,"vsync":false,"renderScale":1.0}}}};</script>
-<script src="game.js?v=fast-start-4"></script>
+<script src="game.js?v=unified-start-1"></script>
 </body>
 </html>

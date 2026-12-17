@@ -141,7 +141,15 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
     }
     return blobReads.get(n);
   };
+  const startupSizes = Module.leafStartupAssets?.parts;
+  const startupSeen = new Set();
+  F.startupBytes = 0;
   const partReady = n => {
+    const size = startupSizes?.[n];
+    if (size && !startupSeen.has(n)) {
+      startupSeen.add(n);
+      F.startupBytes += size;
+    }
     if (D.wanted?.has(n)) { D.complete.add(n); D.done = D.complete.size; }
   };
   const partDiscarded = n => {

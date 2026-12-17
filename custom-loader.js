@@ -84,7 +84,7 @@
         window.dispatchEvent(new CustomEvent("game-load-error", {detail: state.error}));
       }
     };
-    function mb(n) { return (n / 1048576).toFixed(0); }
+    function mb(n) { return (n / 1000000).toFixed(1); }
     var timer = setInterval(function () {
       if (gone) { clearInterval(timer); return; }
       if (state.error) { txt.textContent = state.error; fill.style.width = "0%"; return; }
@@ -99,24 +99,23 @@
       }
       if (frames > 60 && sceneSamples >= 3) {
         fill.style.width = "100%";
+        txt.textContent = "Ready";
         window.dispatchEvent(new Event("game-ready"));
         gone = true; el.style.opacity = "0";
         setTimeout(function () { el.remove(); }, 900);
         return;
       }
-      if (state.total && state.loaded < state.total) {
-        var pc = Math.min(100, state.loaded / state.total * 100);
-        txt.textContent = "Downloading game code… " + mb(state.loaded) + " / " + mb(state.total) + " MB (" + pc.toFixed(0) + "%)";
-        fill.style.width = pc + "%";
-      } else if (state.phase === "compiling") {
-        txt.textContent = "Preparing game…"; fill.style.width = "100%";
-      } else {
-        var disk = M && M.uewFiles && M.uewFiles.disk;
-        txt.textContent = frames > 0 ? "Starting the game…" : "Loading game data…";
-        if (disk && disk.total && disk.done < disk.total) {
-          txt.textContent = "Loading game data…";
-          fill.style.width = Math.max(0, Math.min(100, disk.done / disk.total * 100)) + "%";
-        } else fill.style.width = frames > 0 ? "100%" : "0%";
+      var assetTotal = M && M.leafStartupAssets && M.leafStartupAssets.total || 0;
+      var assetLoaded = M && M.uewFiles && M.uewFiles.startupBytes || 0;
+      var total = state.total + assetTotal;
+      var loaded = Math.min(state.loaded, state.total) + Math.min(assetLoaded, assetTotal);
+      if (!state.total) {
+        txt.textContent = "Loading game…";
+        return;
       }
+      var percent = Math.min(99, Math.floor(100 * loaded / total));
+      var label = loaded >= total ? "Starting game…" : "Loading game…";
+      txt.textContent = label + " " + mb(loaded) + " / " + mb(total) + " MB";
+      fill.style.width = percent + "%";
     }, 150);
   })();
