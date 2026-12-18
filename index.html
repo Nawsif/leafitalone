@@ -110,6 +110,29 @@ ${fps ? (1000 / fps).toFixed(1) : "0"} ms`;
   addEventListener('pageshow',restore);
 })();</script>
 <script id="unityport-graphics-preset">Module.uewJsonPresets={"Users/Player/AppData/LocalLow/Eternity/Leaf it Alone/settings.json":{"revision":"leaf-sharp-fast-v1","values":{"version":1,"video":{"resolution":{"width":1920,"height":1080},"textureResolution":1,"shadowResolution":1,"maxFramerate":60,"vsync":false,"renderScale":1.0}}}};</script>
-<script src="game.js?v=unified-start-2"></script>
+<script>
+  (() => {
+    const wasm = globalThis.WebAssembly;
+    if (typeof wasm?.Suspending !== "function" || typeof wasm?.promising !== "function") {
+      window.PortLoader.fail("This browser is missing a WebAssembly feature Leaf it Alone needs. Try opening it directly in up-to-date Chrome or Edge.");
+      if (window.top !== window) {
+        const link = document.createElement("a");
+        link.textContent = "Open the game directly";
+        link.href = location.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.style.cssText = "display:inline-block;margin:16px auto 0;color:#c7d6ff;font:500 14px/1.4 system-ui";
+        document.addEventListener("DOMContentLoaded", () => {
+          document.querySelector(".loading-intro")?.append(link);
+        }, { once: true });
+      }
+      return;
+    }
+    const runtime = document.createElement("script");
+    runtime.src = "game.js?v=unified-start-2";
+    runtime.addEventListener("error", () => window.PortLoader.fail("The game engine could not download. Check your connection, then reload."), { once: true });
+    document.body.append(runtime);
+  })();
+</script>
 </body>
 </html>
